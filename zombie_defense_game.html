@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.towerHP = 1000;
             this.hasShield = false;
             this.hasRegen = false;
+            this.audioCtx = null;
             this.setupEvents();
             this.initShop();
             this.addTrees(40);
@@ -87,7 +88,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         playSynthSound(type) {
-            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            // Her ses için yeni AudioContext açmak tarayıcı limitini doldurur.
+            // Tek bir bağlam oluşturup yeniden kullan.
+            if (!this.audioCtx) {
+                this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            const ctx = this.audioCtx;
+            if (ctx.state === 'suspended') ctx.resume();
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.connect(gain); gain.connect(ctx.destination);
@@ -321,9 +328,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 const z = this.enemies[i]; z.update(this.player, this.allies, this.tower, this.walls);
                 if (z.dead) { this.scene.remove(z.mesh); this.enemies.splice(i, 1); this.credits += 400; this.player.updateUI(); }
             }
-            this.allies.forEach((a, i) => { a.update(this.enemies); if (a.dead) { this.scene.remove(a.mesh); this.allies.splice(i, 1); } });
-            this.walls.forEach((w, i) => { if (w.hp <= 0) { this.scene.remove(w.mesh); this.walls.splice(i, 1); } });
-            this.grenades.forEach((g, i) => { g.update(); if (g.exploded) { this.scene.remove(g.mesh); this.grenades.splice(i, 1); } });
+            // splice() ile diziyi değiştirirken forEach kullanmak eleman atlar;
+            // geriye doğru döngü kullan.
+            for (let i = this.allies.length - 1; i >= 0; i--) {
+                const a = this.allies[i];
+                a.update(this.enemies);
+                if (a.dead) { this.scene.remove(a.mesh); this.allies.splice(i, 1); }
+            }
+            for (let i = this.walls.length - 1; i >= 0; i--) {
+                const w = this.walls[i];
+                if (w.hp <= 0) { this.scene.remove(w.mesh); this.walls.splice(i, 1); }
+            }
+            for (let i = this.grenades.length - 1; i >= 0; i--) {
+                const g = this.grenades[i];
+                g.update();
+                if (g.exploded) { this.scene.remove(g.mesh); this.grenades.splice(i, 1); }
+            }
             this.renderer.render(this.scene, this.camera);
         }
     }
